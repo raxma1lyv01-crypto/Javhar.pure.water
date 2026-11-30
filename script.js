@@ -1,4 +1,3 @@
-// Supabase ma'lumotlarini bu yerga yozasiz (Supabase Project Settings -> API bo'limidan olasiz)
 const SUPABASE_URL = 'https://flxhvjepwvzqgmimqlrl.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZseGh2amVwd3Z6cWdtaW1xbHJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMDc1NDcsImV4cCI6MjExMTU4MzU0N30.fDPPdKFMvkDIZwagJkIu-fT1dA0-HBALSptE4d3J40U';
 
