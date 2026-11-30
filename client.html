@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Javhar Pure Water - Mijoz Kabineti</title>
+    <!-- Leaflet CSS (Xarita uchun) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .container { max-width: 600px; margin: 20px auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .balance-card { background: #e0f2fe; padding: 15px; border-radius: 8px; margin-bottom: 20px; text-align: center; color: #0369a1; font-weight: bold; }
+        #map { height: 250px; border-radius: 8px; margin-bottom: 15px; }
+        .logout-btn { background: #ef4444; margin-top: 10px; }
+        .logout-btn:hover { background: #dc2626; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>💧 Mijoz Kabineti</h2>
+        <p id="welcomeUser" style="margin-bottom: 15px; font-weight: 550;"></p>
+
+        <!-- Idishlar balansi -->
+        <div class="balance-card">
+            Sizdagi bo'sh idishlar soni: <span id="bottleCount">0</span> ta
+        </div>
+
+        <!-- Buyurtma berish formasi -->
+        <form id="orderForm">
+            <div class="input-group">
+                <label for="quantity">Suv miqdori (dona):</label>
+                <input type="number" id="quantity" value="1" min="1" required>
+            </div>
+
+            <div class="input-group">
+                <label>Yetkazib berish manzili (Xaritadan belgilang):</label>
+                <div id="map"></div>
+                <input type="text" id="addressText" placeholder="Manzil matni (masalan: Chilonzor 5-kvartira)" required style="margin-top: 10px;">
+            </div>
+
+            <button type="submit" class="btn-primary">Buyurtma berish</button>
+        </form>
+
+        <button onclick="logout()" class="btn-primary logout-btn">Chiqish</button>
+    </div>
+
+    <!-- Supabase va Leaflet JS -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const SUPABASE_URL = 'SIZNING_SUPABASE_URL_MANZILINGIZ';
+        const SUPABASE_ANON_KEY = 'SIZNING_SUPABASE_ANON_KEY_KALITINGIZ';
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const user = JSON.parse(localStorage.getItem('user'));
+        if (!user || user.role !== 'client') {
+            window.location.href = 'index.html';
+        }
+
+        document.getElementById('welcomeUser').innerText = `Xush kelibsiz, ${user.full_name}!`;
+
+        // Xaritani ishga tushirish (Toshkent markazi)
+        const map = L.map('map').setView([41.2995, 69.2401], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+        }).addTo(map);
+
+        let marker;
+        let selectedLat = 41.2995;
+        let selectedLng = 69.2401;
+
+        map.on('click', function(e) {
+            selectedLat = e.latlng.lat;
+            selectedLng = e.latlng.lng;
+            
+            if (marker) {
+                marker.setLatLng([selectedLat, selectedLng]);
+            } else {
+                marker = L.marker([selectedLat, selectedLng]).addTo(map);
+            }
+        });
+
+        // Idishlar balansini yuklash
+        async function loadBottleBalance() {
+            const { data } = await supabase
+                .from('client_bottles')
+                .select('bottles_in_hand')
+                .eq('client_id', user.id)
+                .single();
+            
+            if (data) {
+                document.getElementById('bottleCount').innerText = data.bottles_in_hand;
+            }
+        }
+        loadBottleBalance();
+
+        // Buyurtma yuborish
+        document.getElementById('orderForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const quantity = parseInt(document.getElementById('quantity').value);
+            const addressText = document.getElementById('addressText').value;
+
+            const { error } = await supabase.from('orders').insert([
+                {
+                    client_id: user.id,
+                    quantity: quantity,
+                    latitude: selectedLat,
+                    longitude: selectedLng,
+                    address_text: addressText,
+                    status: 'pending'
+                }
+            ]);
+
+            if (error) {
+                alert('Buyurtma berishda xatolik yuz berdi: ' + error.message);
+            } else {
+                alert('Buyurtmangiz muvaffaqiyatli qabul qilindi! Haydovchi tez orada bog\'lanadi.');
+                document.getElementById('orderForm').reset();
+            }
+        });
+
+        function logout() {
+            localStorage.removeItem('user');
+            window.location.href = 'index.html';
+        }
+    </script>
+</body>
+</html>

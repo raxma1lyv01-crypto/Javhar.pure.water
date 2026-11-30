@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Javhar Pure Water - Admin Paneli</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body { align-items: flex-start; padding: 20px; height: auto; min-height: 100vh; }
+        .container { max-width: 900px; width: 100%; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; }
+        .stat-card { background: #f0f4f8; padding: 15px; border-radius: 8px; text-align: center; border-left: 4px solid #0077b6; }
+        .stat-card h3 { font-size: 22px; color: #0077b6; margin-bottom: 5px; }
+        .stat-card p { font-size: 13px; color: #555; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 14px; }
+        th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; }
+        th { background: #f1f5f9; color: #334155; }
+        .section-title { color: #0077b6; margin: 20px 0 10px; font-size: 18px; }
+        .btn-logout { background: #ef4444; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h2>📊 Admin Paneli</h2>
+                <p id="adminName" style="font-size: 14px; color: #555;"></p>
+            </div>
+            <button onclick="logout()" class="btn-logout">Chiqish</button>
+        </div>
+
+        <!-- Analiz / Statistika kartochkalari -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3 id="totalOrders">0</h3>
+                <p>Jami buyurtmalar</p>
+            </div>
+            <div class="stat-card" style="border-left-color: #10b981;">
+                <h3 id="totalWaterSold">0</h3>
+                <p>Sotilgan suv (dona)</p>
+            </div>
+            <div class="stat-card" style="border-left-color: #f59e0b;">
+                <h3 id="totalBottlesReturned">0</h3>
+                <p>Qaytgan idishlar</p>
+            </div>
+        </div>
+
+        <h3 class="section-title">👤 Mijozlardagi qoldiq idishlar</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Mijoz ismi</th>
+                    <th>Telefon raqam</th>
+                    <th>Qo'lidagi bo'sh idishlar</th>
+                </tr>
+            </thead>
+            <tbody id="clientBottlesTable">
+                <tr><td colspan="3" style="text-align: center;">Yuklanmoqda...</td></tr>
+            </tbody>
+        </table>
+
+        <h3 class="section-title">📦 Barcha buyurtmalar tarixi</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Mijoz</th>
+                    <th>Haydovchi</th>
+                    <th>Soni</th>
+                    <th>Manzil</th>
+                    <th>Holati</th>
+                </tr>
+            </thead>
+            <tbody id="allOrdersTable">
+                <tr><td colspan="5" style="text-align: center;">Yuklanmoqda...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        const SUPABASE_URL = 'SIZNING_SUPABASE_URL_MANZILINGIZ';
+        const SUPABASE_ANON_KEY = 'SIZNING_SUPABASE_ANON_KEY_KALITINGIZ';
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const user = JSON.parse(localStorage.getItem('user'));
+        if (!user || user.role !== 'admin') {
+            window.location.href = 'index.html';
+        }
+
+        document.getElementById('adminName').innerText = `Admin: ${user.full_name}`;
+
+        async function loadAdminData() {
+            // 1. Buyurtmalar statistikasini olish
+            const { data: orders, error } = await supabase
+                .from('orders')
+                .select('*, client:client_id(full_name, phone), driver:driver_id(full_name)')
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                console.error('Xatolik:', error);
+                return;
+            }
+
+            let totalOrders = orders.length;
+            let totalWater = 0;
+            let totalReturned = 0;
+
+            orders.forEach(o => {
+                if (o.status === 'completed') {
+                    totalWater += o.quantity;
+                    totalReturned += (o.returned_bottles || 0);
+                }
+            });
+
+            document.getElementById('totalOrders').innerText = totalOrders;
+            document.getElementById('totalWaterSold').innerText = totalWater;
+            document.getElementById('totalBottlesReturned').innerText = totalReturned;
+
+            // Buyurtmalar jadvalini to'ldirish
+            const ordersTbody = document.getElementById('allOrdersTable');
+            if (orders.length === 0) {
+                ordersTbody.innerHTML = '<tr><td colspan="5" style="text-align: center;">Buyurtmalar mavjud emas</td></tr>';
+            } else {
+                ordersTbody.innerHTML = orders.map(o => `
+                    <tr>
+                        <td>${o.client?.full_name || 'Noma\'lum'}</td>
+                        <td>${o.driver?.full_name || 'Tayinlanmagan'}</td>
+                        <td>${o.quantity} ta</td>
+                        <td>${o.address_text}</td>
+                        <td><b>${getStatusText(o.status)}</b></td>
+                    </tr>
+                `).join('');
+            }
+
+            // 2. Mijozlar va ularning idishlar balansini olish
+            const { data: balances } = await supabase
+                .from('client_bottles')
+                .select('*, users:client_id(full_name, phone)');
+
+            const bottlesTbody = document.getElementById('clientBottlesTable');
+            if (!balances || balances.length === 0) {
+                bottlesTbody.innerHTML = '<tr><td colspan="3" style="text-align: center;">Ma\'lumot topilmadi</td></tr>';
+            } else {
+                bottlesTbody.innerHTML = balances.map(b => `
+                    <tr>
+                        <td>${b.users?.full_name || 'Noma\'lum'}</td>
+                        <td>${b.users?.phone || ''}</td>
+                        <td><b>${b.bottles_in_hand} ta</b></td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function getStatusText(status) {
+            switch(status) {
+                case 'pending': return '🟡 Yangi';
+                case 'accepted': return '🔵 Jarayonda';
+                case 'completed': return '🟢 Yetkazildi';
+                case 'cancelled': return '🔴 Bekor qilingan';
+                default: return status;
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('user');
+            window.location.href = 'index.html';
+        }
+
+        loadAdminData();
+    </script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Javhar Pure Water - Haydovchi Paneli</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body { align-items: flex-start; padding: 20px; height: auto; min-height: 100vh; }
+        .container { max-width: 700px; width: 100%; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .section-title { color: #0077b6; margin: 20px 0 10px; font-size: 18px; }
+        .order-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; margin-bottom: 12px; background: #f8fafc; }
+        .order-card.active { border-left: 4px solid #f59e0b; background: #fffbeb; }
+        .order-info p { margin-bottom: 6px; font-size: 14px; color: #334155; }
+        .actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+        .btn-accept { background: #10b981; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .btn-accept:hover { background: #059669; }
+        .btn-complete { background: #0077b6; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .btn-complete:hover { background: #023e8a; }
+        .btn-map { background: #64748b; color: white; text-decoration: none; padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+        .btn-logout { background: #ef4444; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+        .returned-input { width: 80px; padding: 6px; border: 1px solid #ccc; border-radius: 6px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h2>🚚 Haydovchi Paneli</h2>
+                <p id="driverName" style="font-size: 14px; color: #555;"></p>
+            </div>
+            <button onclick="logout()" class="btn-logout">Chiqish</button>
+        </div>
+
+        <h3 class="section-title">🟡 Mening faol buyurtmalarim</h3>
+        <div id="myOrdersList">Yuklanmoqda...</div>
+
+        <h3 class="section-title">🟢 Yangi buyurtmalar (Bo'sh)</h3>
+        <div id="pendingOrdersList">Yuklanmoqda...</div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        const SUPABASE_URL = 'SIZNING_SUPABASE_URL_MANZILINGIZ';
+        const SUPABASE_ANON_KEY = 'SIZNING_SUPABASE_ANON_KEY_KALITINGIZ';
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const user = JSON.parse(localStorage.getItem('user'));
+        if (!user || user.role !== 'driver') {
+            window.location.href = 'index.html';
+        }
+
+        document.getElementById('driverName').innerText = `Haydovchi: ${user.full_name}`;
+
+        async function loadOrders() {
+            // 1. Yangi (pending) buyurtmalarni olish
+            const { data: pendingOrders, error: err1 } = await supabase
+                .from('orders')
+                .select('*, users:client_id(full_name, phone)')
+                .eq('status', 'pending')
+                .order('created_at', { ascending: false });
+
+            // 2. Haydovchining o'zi qabul qilgan (accepted) buyurtmalarni olish
+            const { data: myOrders, error: err2 } = await supabase
+                .from('orders')
+                .select('*, users:client_id(full_name, phone)')
+                .eq('driver_id', user.id)
+                .eq('status', 'accepted')
+                .order('created_at', { ascending: false });
+
+            renderPendingOrders(pendingOrders || []);
+            renderMyOrders(myOrders || []);
+        }
+
+        function renderPendingOrders(orders) {
+            const container = document.getElementById('pendingOrdersList');
+            if (orders.length === 0) {
+                container.innerHTML = '<p style="color:#64748b; font-size:14px;">Hozircha yangi buyurtmalar yo\'q.</p>';
+                return;
+            }
+
+            container.innerHTML = orders.map(order => `
+                <div class="order-card">
+                    <div class="order-info">
+                        <p><strong>Mijoz:</strong> ${order.users?.full_name || 'Noma\'lum'} (${order.users?.phone || ''})</p>
+                        <p><strong>Suv soni:</strong> ${order.quantity} ta</p>
+                        <p><strong>Manzil:</strong> ${order.address_text}</p>
+                    </div>
+                    <div class="actions">
+                        <a href="https://www.google.com/maps?q=${order.latitude},${order.longitude}" target="_blank" class="btn-map">📍 Xaritada ko'rish</a>
+                        <button onclick="acceptOrder('${order.id}')" class="btn-accept">✅ Band qilish</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderMyOrders(orders) {
+            const container = document.getElementById('myOrdersList');
+            if (orders.length === 0) {
+                container.innerHTML = '<p style="color:#64748b; font-size:14px;">Sizda faol buyurtmalar yo\'q.</p>';
+                return;
+            }
+
+            container.innerHTML = orders.map(order => `
+                <div class="order-card active">
+                    <div class="order-info">
+                        <p><strong>Mijoz:</strong> ${order.users?.full_name || 'Noma\'lum'} (${order.users?.phone || ''})</p>
+                        <p><strong>Beriladigan suv:</strong> ${order.quantity} ta</p>
+                        <p><strong>Manzil:</strong> ${order.address_text}</p>
+                    </div>
+                    <div class="actions">
+                        <a href="https://www.google.com/maps?q=${order.latitude},${order.longitude}" target="_blank" class="btn-map">📍 Xaritada ko'rish</a>
+                        <label style="font-size:13px;">Qaytgan idish:</label>
+                        <input type="number" id="ret_${order.id}" class="returned-input" value="0" min="0">
+                        <button onclick="completeOrder('${order.id}', '${order.client_id}', ${order.quantity})" class="btn-complete">🏁 Yetkazildi</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Buyurtmani band qilish
+        async function acceptOrder(orderId) {
+            const { error } = await supabase
+                .from('orders')
+                .update({ driver_id: user.id, status: 'accepted', updated_at: new Date() })
+                .eq('id', orderId)
+                .eq('status', 'pending');
+
+            if (error) {
+                alert('Xatolik yuz berdi yoki buyurtma boshqa haydovchi tomonidan band qilindi!');
+            } else {
+                alert('Buyurtma sizga biriktirildi!');
+                loadOrders();
+            }
+        }
+
+        // Buyurtmani yakunlash va idishlar balansini yangilash
+        async function completeOrder(orderId, clientId, deliveredQty) {
+            const returnedQty = parseInt(document.getElementById(`ret_${orderId}`).value) || 0;
+
+            // 1. Buyurtma holatini 'completed' qilish
+            const { error: orderErr } = await supabase
+                .from('orders')
+                .update({ 
+                    status: 'completed', 
+                    returned_bottles: returnedQty,
+                    updated_at: new Date() 
+                })
+                .eq('id', orderId);
+
+            if (orderErr) {
+                alert('Buyurtmani yakunlashda xatolik: ' + orderErr.message);
+                return;
+            }
+
+            // 2. Mijozdagi bo'sh idishlar sonini hisoblash
+            const { data: balanceData } = await supabase
+                .from('client_bottles')
+                .select('bottles_in_hand')
+                .eq('client_id', clientId)
+                .single();
+
+            const currentBottles = balanceData ? balanceData.bottles_in_hand : 0;
+            const newBalance = Math.max(0, currentBottles + deliveredQty - returnedQty);
+
+            await supabase
+                .from('client_bottles')
+                .upsert({ 
+                    client_id: clientId, 
+                    bottles_in_hand: newBalance,
+                    updated_at: new Date()
+                }, { onConflict: 'client_id' });
+
+            alert('Buyurtma yetkazildi va idishlar hisobi yangilandi!');
+            loadOrders();
+        }
+
+        function logout() {
+            localStorage.removeItem('user');
+            window.location.href = 'index.html';
+        }
+
+        loadOrders();
+    </script>
+</body>
+</html>
