@@ -1,6 +1,6 @@
 // Supabase ma'lumotlarini bu yerga yozasiz (Supabase Project Settings -> API bo'limidan olasiz)
 const SUPABASE_URL = 'SIZNING_SUPABASE_URL_MANZILINGIZ';
-const SUPABASE_ANON_KEY = 'sb_publishable_-6b4cE-T3rQrbmXcBwq3-Q_M03RaiFL';
+const SUPABASE_ANON_KEY = 'https://javhar-pure-water.netlify.app/';
 
 const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
